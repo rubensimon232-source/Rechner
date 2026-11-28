@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17667f">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sparplan- und Cashflow-Rechner</title>
 <style>
 :root{
@@ -193,6 +198,7 @@ document.addEventListener("input",function(e){
 });
 $("reset").addEventListener("click",function(){S=JSON.parse(JSON.stringify(DEF));save();build();render()});
 build();render();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 </script>
 </body>
 </html>
