@@ -60,6 +60,10 @@ details{margin-top:14px}
 summary{cursor:pointer;font-weight:600;font-size:.95rem}
 .note{color:var(--muted);font-size:.82rem;margin-top:14px}
 button{font:inherit;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+.tabs{display:flex;gap:6px;margin:0 0 4px}
+.tabs button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+input[type=text]{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:150px}
 @media (max-width:420px){.result{grid-template-columns:1fr}}
 </style>
 </head>
@@ -68,6 +72,8 @@ button{font:inherit;background:var(--field);color:var(--ink);border:1px solid va
   <h1>Sparplan- und Cashflow-Rechner</h1>
   <p class="sub">Summen und Sparraten eintragen, die Ergebnisse aktualisieren sich sofort. Startwerte: Stand 28.11.2026.</p>
 
+  <div class="tabs" id="tabs" role="tablist"></div>
+
   <h2>Deine Eingaben</h2>
   <div class="panel scroll">
     <table>
@@ -75,6 +81,7 @@ button{font:inherit;background:var(--field);color:var(--ink);border:1px solid va
       <tbody id="inputs"></tbody>
     </table>
     <div class="row">
+      <label>Name: <input type="text" id="dname" maxlength="24"></label>
       <label>Laufzeit: <input type="range" id="years" min="5" max="35" step="1"> <b id="yearsOut"></b></label>
     </div>
   </div>
@@ -104,7 +111,7 @@ button{font:inherit;background:var(--field);color:var(--ink);border:1px solid va
       <div class="row">
         <label>P2P-Zins netto (% p.a.): <input type="number" id="p2p" step="0.1" inputmode="decimal"></label>
         <label>Steuer auf Dividenden (%): <input type="number" id="tax" step="0.1" inputmode="decimal"></label>
-        <button type="button" id="reset">Standardwerte laden</button>
+        <button type="button" id="reset">Dieses Depot zurücksetzen</button>
       </div>
     </div>
   </details>
@@ -125,8 +132,21 @@ var DEF={
     {n:"Gold",v:835,s:50,k:3,y:0,g:0}
   ]
 };
-var S=JSON.parse(JSON.stringify(DEF));
-try{var raw=localStorage.getItem("sparplan-v1");if(raw){var p=JSON.parse(raw);if(p&&p.a&&p.a.length===DEF.a.length)S=p;}}catch(e){}
+var clone=function(o){return JSON.parse(JSON.stringify(o))};
+var BLANK=clone(DEF);BLANK.a.forEach(function(a){a.v=0;a.s=0});BLANK.p2pSum=0;BLANK.p2pRate=0;
+var DB={active:0,names:["Depot 1","Depot 2","Depot 3"],d:[clone(DEF),clone(BLANK),clone(BLANK)]};
+try{
+  var raw=localStorage.getItem("sparplan-v2");
+  if(raw){
+    var p=JSON.parse(raw);
+    if(p&&p.d&&p.d.length===3&&p.d.every(function(x){return x&&x.a&&x.a.length===DEF.a.length})){DB=p;if(!DB.names)DB.names=["Depot 1","Depot 2","Depot 3"];}
+  }else{
+    var o=localStorage.getItem("sparplan-v1");
+    if(o){var q=JSON.parse(o);if(q&&q.a&&q.a.length===DEF.a.length)DB.d[0]=q;}
+  }
+}catch(e){}
+if(!(DB.active>=0&&DB.active<3))DB.active=0;
+var S=DB.d[DB.active];
 
 var fmt=function(x){return Math.round(x).toLocaleString("de-DE")};
 var $=function(id){return document.getElementById(id)};
@@ -151,7 +171,16 @@ function sim(){
   return out;
 }
 
-function save(){try{localStorage.setItem("sparplan-v1",JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem("sparplan-v2",JSON.stringify(DB))}catch(e){}}
+function tabs(){
+  var el=$("tabs");el.innerHTML="";
+  DB.names.forEach(function(n,i){
+    var b=document.createElement("button");b.type="button";b.setAttribute("role","tab");
+    b.dataset.tab=i;b.textContent=n||("Depot "+(i+1));
+    if(i===DB.active)b.className="on";
+    el.appendChild(b);
+  });
+}
 
 function render(){
   var r=sim(),N=+S.years,end=r[N-1],base=new Date().getFullYear();
@@ -185,7 +214,7 @@ function build(){
   });
   h+="<tr><td>P2P (reinvestiert)</td><td><input type='number' inputmode='decimal' min='0' data-g='p2pSum' value='"+S.p2pSum+"'></td><td><input type='number' inputmode='decimal' min='0' data-g='p2pRate' value='"+S.p2pRate+"'></td></tr>";
   $("inputs").innerHTML=h;$("assume").innerHTML=q;
-  $("p2p").value=S.p2p;$("tax").value=S.tax;$("years").value=S.years;
+  $("p2p").value=S.p2p;$("tax").value=S.tax;$("years").value=S.years;$("dname").value=DB.names[DB.active];tabs();
 }
 
 document.addEventListener("input",function(e){
@@ -193,10 +222,18 @@ document.addEventListener("input",function(e){
   if(t.dataset.i!==undefined){S.a[+t.dataset.i][t.dataset.f]=t.value===""?0:parseFloat(t.value)}
   else if(t.dataset.g){S[t.dataset.g]=t.value===""?0:parseFloat(t.value)}
   else if(t.id==="p2p"||t.id==="tax"||t.id==="years"){S[t.id]=t.value===""?0:parseFloat(t.value)}
+  else if(t.id==="dname"){DB.names[DB.active]=t.value;var b=document.querySelector("[data-tab='"+DB.active+"']");if(b)b.textContent=t.value||("Depot "+(DB.active+1));save();return;}
   else return;
   save();render();
 });
-$("reset").addEventListener("click",function(){S=JSON.parse(JSON.stringify(DEF));save();build();render()});
+$("reset").addEventListener("click",function(){
+  if(!confirm("Dieses Depot auf die Standardwerte zurücksetzen? Deine Eingaben in diesem Depot gehen verloren."))return;
+  DB.d[DB.active]=clone(DB.active===0?DEF:BLANK);S=DB.d[DB.active];save();build();render();
+});
+$("tabs").addEventListener("click",function(e){
+  var t=e.target;if(t.dataset.tab===undefined)return;
+  DB.active=+t.dataset.tab;S=DB.d[DB.active];save();build();render();
+});
 build();render();
 if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 </script>
